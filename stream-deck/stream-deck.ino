@@ -3,6 +3,7 @@
 #include "midi_out.h"
 #include "config.h"
 #include "eeprom_manager.h"
+#include "key_matrix.h"
 
 // Pin array definitions (declared extern in config.h)
 const byte ROW_PINS[ROWS] = {6, 7, 8};
