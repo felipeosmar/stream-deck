@@ -1,3 +1,4 @@
+#include "midi_out.h"
 #include "config.h"
 
 // Pin array definitions (declared extern in config.h)
