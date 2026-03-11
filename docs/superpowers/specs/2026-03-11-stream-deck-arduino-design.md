@@ -2,22 +2,24 @@
 
 ## Visao Geral
 
-Stream Deck customizado usando Arduino Pro Micro (ATmega32U4) com matriz de 12 teclas (4x3) e 4 potenciometros. O dispositivo se apresenta ao computador como um dispositivo USB composto: HID Keyboard + HID Consumer Control + MIDI. Todas as teclas e potenciometros sao configuraveis via protocolo serial texto, com persistencia na EEPROM.
+Stream Deck customizado usando Arduino Pro Micro (ATmega32U4) com matriz de 12 teclas (3 linhas x 4 colunas) e 4 potenciometros. O dispositivo se apresenta ao computador como um dispositivo USB composto: HID Keyboard + HID Consumer Control + MIDI. Todas as teclas e potenciometros sao configuraveis via protocolo serial texto, com persistencia na EEPROM.
 
 ## Hardware & Pinagem
 
-### Matriz de teclas 4x3 (12 teclas)
+### Matriz de teclas — 3 linhas x 4 colunas (12 teclas)
 
-- 4 colunas: pinos `D2`, `D3`, `D4`, `D5`
-- 3 linhas: pinos `D6`, `D7`, `D8`
+- 4 colunas (COLS): pinos `D2`, `D3`, `D4`, `D5`
+- 3 linhas (ROWS): pinos `D6`, `D7`, `D8`
 - Leitura por varredura com pull-up interno (sem resistores externos)
+- Keypad library: `ROWS=3`, `COLS=4`, `rowPins={D6,D7,D8}`, `colPins={D2,D3,D4,D5}`
 
 Disposicao logica (indice 0-11):
 
 ```
-[ 0][ 1][ 2][ 3]
-[ 4][ 5][ 6][ 7]
-[ 8][ 9][10][11]
+       Col0  Col1  Col2  Col3
+Row0  [ 0]  [ 1]  [ 2]  [ 3]
+Row1  [ 4]  [ 5]  [ 6]  [ 7]
+Row2  [ 8]  [ 9]  [10]  [11]
 ```
 
 ### 4 Potenciometros
@@ -31,21 +33,23 @@ Disposicao logica (indice 0-11):
 
 ## Interface USB
 
-Dispositivo USB composto com tres interfaces:
+Dispositivo USB composto com tres interfaces via PluggableUSB:
 
 1. **HID Keyboard** — para envio de atalhos de teclado (hotkeys)
 2. **HID Consumer Control** — para controle de volume do sistema
 3. **MIDI** — para envio de notas e Control Change
 
+**Risco de integracao:** As bibliotecas MIDIUSB e HID-Project ambas usam PluggableUSB para registrar suas interfaces. A ordem de inclusao dos headers importa — `HID-Project` deve ser incluido antes de `MIDIUSB` para que ambos os descritores USB sejam registrados corretamente. Ha relatos de conflitos entre essas bibliotecas (ex: NicoHood/HID issue #113). Se durante a implementacao o host nao reconhecer o dispositivo MIDI, a alternativa e usar a biblioteca `Control Surface` que gerencia MIDI + HID nativamente, ou substituir `HID-Project` por uso direto de `HID_.AppendDescriptor()` com descritores customizados.
+
 ## Estrutura de Dados & EEPROM
 
 ### Layout da EEPROM
 
-Total estimado: ~110 bytes de 1024 disponiveis.
+Total: 78 bytes de 1024 disponiveis.
 
 | Endereco | Tamanho  | Conteudo                                        |
 |----------|----------|-------------------------------------------------|
-| 0        | 1 byte   | Magic byte (`0xSD`) — EEPROM inicializada       |
+| 0        | 1 byte   | Magic byte (`0x5D`) — indica EEPROM inicializada |
 | 1        | 1 byte   | Canal MIDI (1-16)                                |
 | 2-61     | 60 bytes | Configuracao das 12 teclas (5 bytes cada)        |
 | 62-77    | 16 bytes | Configuracao dos 4 pots (4 bytes cada)           |
@@ -73,14 +77,15 @@ Total estimado: ~110 bytes de 1024 disponiveis.
 Aplicados quando magic byte nao encontrado:
 
 - Canal MIDI: 1
-- Teclas 0-11: Hotkey mapeadas para F13-F24
+- Teclas 0-11: Hotkey mapeadas para F13-F24 (modifier=0x00, velocity=0x00, reservado=0x00)
 - Pots 0-3: MIDI CC 1, 2, 3, 4
 
 ## Protocolo Serial de Configuracao
 
 ### Parametros
 
-- Baud rate: 9600
+- Baud rate: 115200 (USB-CDC opera em velocidade USB independente do baud configurado, entao nao ha custo em usar um valor alto)
+- O modulo `serial_cmd` acumula caracteres em um buffer de linha ate receber `\n` (newline), e so entao parseia o comando
 - Respostas: `OK <detalhes>` (sucesso) ou `ERR <mensagem>` (erro)
 
 ### Comandos
@@ -89,7 +94,7 @@ Aplicados quando magic byte nao encontrado:
 |----------------------------------------|----------------------------------|----------------------------------|
 | `SET KEY <n> HOTKEY <mod> <keycode>`   | Tecla como atalho de teclado     | `SET KEY 0 HOTKEY CTRL+SHIFT F13`|
 | `SET KEY <n> MIDI NOTE <nota> <vel>`   | Tecla como nota MIDI             | `SET KEY 3 MIDI NOTE 60 127`     |
-| `SET KEY <n> MIDI CC <cc> <value>`     | Tecla como MIDI CC toggle        | `SET KEY 5 MIDI CC 64 127`       |
+| `SET KEY <n> MIDI CC <cc> <value>`     | Tecla como MIDI CC momentaneo    | `SET KEY 5 MIDI CC 64 127`       |
 | `SET POT <n> MIDI CC <cc>`            | Pot como MIDI CC                 | `SET POT 0 MIDI CC 7`            |
 | `SET POT <n> VOLUME`                  | Pot como volume do sistema       | `SET POT 3 VOLUME`               |
 | `SET CHANNEL <n>`                     | Canal MIDI (1-16)                | `SET CHANNEL 10`                 |
@@ -99,9 +104,26 @@ Aplicados quando magic byte nao encontrado:
 | `GET ALL`                             | Mostra toda a configuracao       | `GET ALL`                        |
 | `RESET`                               | Restaura defaults de fabrica     | `RESET`                          |
 
+### Formato de resposta do GET ALL
+
+```
+CHANNEL 1
+KEY 0 HOTKEY NONE F13
+KEY 1 HOTKEY NONE F14
+...
+KEY 11 HOTKEY NONE F24
+POT 0 MIDI CC 1
+POT 1 MIDI CC 2
+POT 2 MIDI CC 3
+POT 3 MIDI CC 4
+OK
+```
+
+Cada linha segue o mesmo formato do GET individual. A ultima linha e `OK`.
+
 ### Modificadores validos para HOTKEY
 
-`CTRL`, `SHIFT`, `ALT`, `GUI`, combinados com `+` (ex: `CTRL+ALT`)
+`CTRL`, `SHIFT`, `ALT`, `GUI`, `NONE`, combinados com `+` (ex: `CTRL+ALT`). `NONE` indica sem modifier.
 
 ### Keycodes validos para HOTKEY
 
@@ -123,10 +145,11 @@ Aplicados quando magic byte nao encontrado:
 
 ### Matriz de teclas
 
-- Varredura a cada ~5ms
-- Debounce de 20ms (estado estavel por 20ms para confirmar)
-- Na pressao: envia acao conforme tipo (Hotkey press, MIDI Note On, MIDI CC com value)
-- Na soltura: envia acao inversa (Hotkey release, MIDI Note Off, MIDI CC com value 0)
+- Varredura delegada a biblioteca Keypad
+- Debounce de 20ms via `keypad.setDebounceTime(20)` chamado no `setup()`
+- Comportamento momentaneo para todos os tipos:
+  - Na pressao: Hotkey press / MIDI Note On (nota, velocity) / MIDI CC (cc, value)
+  - Na soltura: Hotkey release / MIDI Note Off (nota, velocity 0) / MIDI CC (cc, value 0)
 
 ### Potenciometros
 
@@ -135,7 +158,7 @@ Aplicados quando magic byte nao encontrado:
 - Mapeamento de 10-bit (0-1023) para 7-bit (0-127)
 - So envia novo valor quando difere do ultimo enviado (evita flood)
 - MIDI CC: envia CC no canal configurado
-- Volume: envia HID Consumer Control (Volume Up/Down incremental)
+- Volume: para cada mudanca de 1 unidade no valor filtrado (0-127), envia um evento HID Consumer Control VOLUME_UP ou VOLUME_DOWN. O firmware rastreia o ultimo valor enviado e envia a quantidade necessaria de steps para chegar ao novo valor.
 
 ### Loop principal
 
@@ -153,14 +176,15 @@ Prioridade: teclado e pots primeiro (baixa latencia), serial por ultimo (nao e t
 
 ```
 setup() {
-  1. Inicializar Serial (9600 baud)
+  1. Inicializar Serial (115200 baud)
   2. Inicializar HID (Keyboard + Consumer Control)
   3. Verificar magic byte na EEPROM
      - Presente: carregar configuracoes da EEPROM para RAM
      - Ausente: gravar defaults de fabrica na EEPROM e carregar
   4. Inicializar Keypad com pinos e layout da matriz
-  5. Inicializar array de medias moveis dos pots
-  6. Enviar "READY" pela serial
+  5. Configurar keypad.setDebounceTime(20)
+  6. Inicializar array de medias moveis dos pots
+  7. Enviar "READY" pela serial
 }
 ```
 
@@ -179,6 +203,8 @@ setup() {
 | `HID-Project`| Keyboard e Consumer Control HID             |
 | `Keypad`    | Varredura da matriz de teclas                |
 | `EEPROM`    | Leitura/escrita da EEPROM (core do Arduino)  |
+
+**Nota:** Incluir `HID-Project` antes de `MIDIUSB` nos includes. Se houver conflito de descritores USB, substituir por biblioteca `Control Surface` como fallback.
 
 ## Estrutura de Arquivos
 
@@ -206,6 +232,6 @@ stream-deck/
 - **eeprom_manager** — load/save/reset das configuracoes, abstrai enderecos
 - **key_matrix** — inicializa Keypad, detecta press/release, chama midi_out ou hid_out
 - **pots** — le analogicos, aplica media movel, detecta mudancas, chama midi_out ou hid_out
-- **serial_cmd** — le Serial, parseia comandos, chama eeprom_manager para salvar
+- **serial_cmd** — le Serial, acumula em buffer de linha, parseia comandos, chama eeprom_manager para salvar
 - **midi_out** — funcoes sendNoteOn, sendNoteOff, sendCC
 - **hid_out** — funcoes pressKey, releaseKey, setVolume
