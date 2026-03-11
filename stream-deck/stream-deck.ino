@@ -16,5 +16,17 @@ uint8_t midiChannel;
 KeyConfig keyConfigs[NUM_KEYS];
 PotConfig potConfigs[NUM_POTS];
 
-void setup() {}
-void loop() {}
+void setup() {
+  serialCmdInit();
+  hidInit();
+  eepromLoad();
+  keyMatrixInit();
+  potsInit();
+  Serial.println(F("READY"));
+}
+
+void loop() {
+  keyMatrixScan();
+  potsRead();
+  serialCmdProcess();
+}
