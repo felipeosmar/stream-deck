@@ -121,6 +121,10 @@ OK
 
 Cada linha segue o mesmo formato do GET individual. A ultima linha e `OK`.
 
+Formato por tipo de pot:
+- MIDI CC: `POT <n> MIDI CC <cc>`
+- Volume: `POT <n> VOLUME`
+
 ### Modificadores validos para HOTKEY
 
 `CTRL`, `SHIFT`, `ALT`, `GUI`, `NONE`, combinados com `+` (ex: `CTRL+ALT`). `NONE` indica sem modifier.
