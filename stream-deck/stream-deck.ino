@@ -4,6 +4,7 @@
 #include "config.h"
 #include "eeprom_manager.h"
 #include "key_matrix.h"
+#include "pots.h"
 
 // Pin array definitions (declared extern in config.h)
 const byte ROW_PINS[ROWS] = {6, 7, 8};
