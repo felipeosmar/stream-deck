@@ -1,3 +1,5 @@
+// HID-Project MUST be included before MIDIUSB (PluggableUSB ordering)
+#include "hid_out.h"
 #include "midi_out.h"
 #include "config.h"
 
